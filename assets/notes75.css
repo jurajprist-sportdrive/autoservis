@@ -1,0 +1,16 @@
+/* TEST 75 REV2: poznámky so zreteľnou viditeľnosťou v PDF. Len desktop administrácia. */
+.sj-notes-card .t75-notes-list{display:grid;gap:8px;margin:12px 0 16px}
+.sj-notes-card .t75-note-row{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;padding:13px 15px;border:1px solid rgba(145,166,193,.28);background:rgba(255,255,255,.04);border-radius:11px}
+.sj-notes-card .t75-note-public{border-left:3px solid #53ae90}
+.sj-notes-card .t75-note-hidden{border-left:3px solid #8e9ba8}
+.sj-notes-card .t75-note-copy{flex:1;min-width:0}
+.sj-notes-card .t75-note-copy p{margin:0 0 6px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}
+.sj-notes-card .t75-note-copy small{color:#8eabc8;font-size:11px}
+.sj-notes-card .t75-note-actions{display:flex;gap:6px;flex-shrink:0;flex-wrap:wrap;justify-content:end}
+.sj-notes-card .t75-note-form{display:grid;gap:9px;max-width:100%}
+.sj-notes-card .t75-note-form textarea{min-height:84px;resize:vertical}
+.sj-notes-card .t75-pdf-toggle{display:flex;align-items:center;gap:9px;font-size:12px;cursor:pointer}
+.sj-notes-card .t75-pdf-toggle input{width:16px;height:16px;flex-shrink:0}
+.sj-notes-card .t75-note-warning{padding:9px 12px;border:1px solid #d5a257;background:#fff2d6;color:#633f12;border-radius:8px;font-size:12px}
+.sj-notes-card .t75-note-form button[type=submit]{justify-self:start}
+@media(max-width:720px){.sj-notes-card .t75-note-row{flex-direction:column}.sj-notes-card .t75-note-actions{justify-content:start}}
