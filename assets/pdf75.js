@@ -59,7 +59,7 @@
  @media print{html,body{background:#fff!important}body{font-size:9.7px}.tomi-page{padding:0!important;box-shadow:none!important;max-width:none!important}.tomi-toolbar{display:none!important}.tomi-section-title{background:#0d135f!important;color:#fff!important}.tomi-table th{background:#eff4fa!important;color:#193b5a!important}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
  @media screen and (max-width:680px){.tomi-page{padding:18px}.tomi-head{flex-wrap:wrap}.tomi-company{text-align:left}.tomi-fields{grid-template-columns:1fr}.tomi-titleline{flex-wrap:wrap}}
  `;
- const signCss = `.tomi-sign-block{display:flex;flex-direction:column;justify-content:flex-end;min-height:75px;border-top:0!important;border-bottom:1px solid #cbd6e3;text-align:left!important;padding:8px 12px!important}.tomi-sign-block small{color:#5d718a}.tomi-sign-block strong{font-size:10px;color:#163858}.tomi-sign-block em{font-size:9px;color:#667b90;font-style:normal}.tomi-sign-picture{height:42px;width:auto;max-width:90%;object-fit:contain;object-position:left center;display:block;margin:5px 0}.tomi-sign{gap:15px}`;
+ const signCss = `.tomi-sign-block{display:flex;flex-direction:column;justify-content:flex-end;min-height:75px;border-top:0!important;border-bottom:1px solid #cbd6e3;text-align:left!important;padding:8px 12px!important}.tomi-sign-block small{color:#5d718a}.tomi-sign-block strong{font-size:10px;color:#163858}.tomi-sign-block em{font-size:9px;color:#667b90;font-style:normal}.tomi-sign-picture{height:42px;width:auto;max-width:90%;object-fit:contain;object-position:left center;display:block;margin:5px 0}.tomi-sign-block strong{display:block;overflow-wrap:anywhere;word-break:break-word}.tomi-sign-block em{display:block;margin-top:3px}.tomi-sign{gap:15px}`;
  function block(section,index){
   const num=String(index+1).padStart(2,'0');
   let content='';
@@ -230,11 +230,33 @@
   const c={name:snap.customer},v={make:snap.vehicle,model:'',plate:snap.plate,vin:snap.vin};
   const arr=(snap.items||[]).map(i=>({...i,section:type==='quote'?'quote':'work_order'}));
   if(type==='intake'||type==='handover'){
-   const sections=[{title:'VOZIDLO A ZÁKAZNÍK',type:'fields',fields:baseFields(j,c,v)},
-     {title:'DÔVOD PRIJATIA',type:'note',body:snap.intake_reason||snap.customer_request||'—'},
-     {title:'ÚDAJE PROTOKOLU',type:'fields',fields:Object.entries(snap.protocol||{}).map(([k,val])=>[k,String(val??'—')])},
-     {title:'ZÁKAZNÍK PODPÍSAL TÚTO VERZIU',type:'sign',labels:['Podpis zákazníka / '+type,'Kontrolný odtlačok verzie'],signatures:[signature,{signer_name:signature.snapshot_sha256||''}]}];
-   if(type==='handover'&&arr.length){sections.splice(3,0,{title:'POTVRDENÝ ZÁKAZKOVÝ LIST',type:'table',headers:['Typ','Popis','Množstvo','Cena / MJ'],rows:arr.map(i=>[i.item_type==='part'?'Diel':'Práca',i.description,`${i.quantity} ${i.unit}`,money(i.sale_unit_net)])});}
+   // Signed snapshots must be rendered using HUMAN labels, not database column names.
+   // Read only snapshot fields: never look up or change current job/protocol data.
+   const p=snap.protocol||{};
+   const select=(value,labels,empty='Nezadané')=>value===null||value===undefined||value===''?empty:(labels[String(value)]||empty);
+   const yesNo=value=>value===null||value===undefined||value===''?'Nezadané':(value===true||String(value)==='1'?'Áno':'Nie');
+   const named=(value)=>value===null||value===undefined||String(value).trim()===''?'—':String(value);
+   const fuelName={unknown:'Nezadané',reserve:'Rezerva',quarter:'1/4',half:'1/2',threequarter:'3/4',full:'Plná'};
+   const visualName={unchecked:'Nezadané',ok:'Bez viditeľného poškodenia',damage:'Viditeľné poškodenia'};
+   const driveName={unset:'Nevybrané',yes:'Zákazník povoľuje',no:'Zákazník nepovoľuje'};
+   const intake=[['Dátum prijatia',snap.received_at],['Tachometer pri príjme',snap.mileage_in==null?'—':String(snap.mileage_in)+' km'],['Palivo pri príjme',select(p.fuel_in,fuelName)],['Odovzdané doklady',yesNo(p.equipment_docs)],['Servisná knižka',yesNo(p.equipment_book)],['Rezerva / opravná sada',yesNo(p.equipment_spare)],['Ďalšia výbava',named(p.equipment_other)],['Vizuálny stav vozidla',select(p.visual_condition,visualName)],['Skúšobná jazda',select(p.allow_test_drive,driveName)]];
+   const sections=[
+    {title:'VOZIDLO A ZÁKAZNÍK',type:'fields',fields:baseFields(j,c,v)},
+    {title:'DÔVOD PRIJATIA / POŽIADAVKA ZÁKAZNÍKA',type:'note',body:snap.intake_reason||snap.customer_request||'—'},
+    {title:'PRÍJEM VOZIDLA',type:'fields',fields:intake},
+    {title:'POŠKODENIA A POZNÁMKY K STAVU',type:'note',body:named(p.damage_notes)}
+   ];
+   if(type==='handover'){
+    sections.push({title:'ODOVZDANIE VOZIDLA',type:'fields',fields:[
+     ['Tachometer pri odovzdaní',p.handover_km===null||p.handover_km===undefined||p.handover_km===''?'—':String(p.handover_km)+' km'],
+     ['Stav vozidla pri odovzdaní',named(p.handover_condition)]]});
+    sections.push({title:'VÝHRADY ZÁKAZNÍKA',type:'note',body:named(p.handover_objections)});
+    if(arr.length)sections.push({title:'POTVRDENÝ ZÁKAZKOVÝ LIST',type:'table',headers:['Typ','Popis','Množstvo','Cena / MJ'],rows:arr.map(i=>[i.item_type==='part'?'Diel':'Práca',i.description,`${i.quantity} ${i.unit||'ks'}`,money(i.sale_unit_net)])});
+   }
+   const checksum=String(signature.snapshot_sha256||'').match(/.{1,16}/g)?.join(' ')||'';
+   sections.push({title:'PODPIS ZÁKAZNÍKA – '+(type==='intake'?'PRIJATIE':'ODOVZDANIE'),type:'sign',
+    labels:['Podpísané zákazníkom','Kontrolný odtlačok verzie (SHA-256)'],
+    signatures:[signature,{signer_name:checksum}]});
    return print({title:type==='handover'?'ODOVZDÁVACÍ PROTOKOL + ZÁKAZKOVÝ LIST':'PRIJÍMACÍ PROTOKOL',subtitle:'Uložená podpísaná verzia – nemení sa dodatočnými úpravami',number:snap.job_number,sections});
   }
   if(type==='inspection'){
