@@ -88,8 +88,8 @@
   }
   return `<section class="tomi-section"><div class="tomi-section-title"><span class="num">${num}</span>${esc(section.title||'SEKCIA')}</div>${content}</section>`;
  }
- function print({title,subtitle='',number='',sections=[],footer='',autoPrint=true}){
-  const w=window.open('','_blank');
+ function print({title,subtitle='',number='',sections=[],footer='',autoPrint=true},targetWindow=null){
+  const w=targetWindow||window.open('','_blank');
   if(!w){alert('Povoľte otváranie okien na tlač PDF.');return false}
   const src=new URL(H,location.href).href;
   const html=`<!doctype html><html lang="sk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} ${esc(number)}</title><style>${css}${signCss}</style></head><body><main class="tomi-page ${title.includes('PRIJÍMACÍ')?'tomi-protocol':''}"><header class="tomi-head"><img class="tomi-logo" src="${src}" alt="AUTOSERVIS TOMI"><div class="tomi-company"><b>${COMPANY[0]}</b><br>${COMPANY[1]}<br>${COMPANY[2]}<br>${COMPANY[3]}</div></header><div class="tomi-rule"></div><div class="tomi-titleline"><div><h1 class="tomi-title">${esc(title)}</h1><div class="tomi-subtitle">${esc(subtitle)}</div><div class="tomi-redline"></div></div><div class="tomi-number">${esc(number)}</div></div>${sections.map(block).join('')}<footer class="tomi-foot"><span>AUTOSERVIS TOMI · AC7-SK, s.r.o. · ${esc(footer||'Servisný dokument')}</span><span>Vystavené: ${date()}</span></footer><div class="tomi-toolbar"><span class="tomi-print-warning">V tlači vyberte „Uložiť ako PDF“.</span><button onclick="window.print()">Tlačiť / PDF</button></div></main></body></html>`;
@@ -142,11 +142,11 @@
   const pn=quote?'NAVRHOVANÉ DIELY A MATERIÁL':'POUŽITÉ DIELY A MATERIÁL';
   add(fn,'table',tbl(work,'Popis práce / služby'));
   add(pn,'table',tbl(parts,'Diel / materiál'));
-  if(!mechanic&&!quote){
-   add('NEVYKONANÉ PRÁCE / ODPORÚČANIA','note',{body:visibleNotes||'Bez zverejnených odporúčaní.'});
-  }
   if(!mechanic){
    add('REKAPITULÁCIA','total',{rows:[['Práca a služby'+(company?' bez DPH':''),money(sum(work))],['Diely a materiál'+(company?' bez DPH':''),money(sum(parts))],...(company?[['DPH',money(tax(lines))]]:[]),['CELKOM'+(company?' S DPH':''),money(sum(lines)+(company?tax(lines):0))]]});
+  }
+  if(!mechanic&&!quote){
+   add('POZNÁMKY','note',{body:visibleNotes||'Bez poznámok určených zákazníkovi.'});
   }
   if(quote) add('ROZSAH A PODMIENKY PONUKY','note',{body:j?.customer_request||' '});
   if(mechanic) add('POŽIADAVKY / INTERNÉ POZNÁMKY','note',{body:[j?.customer_request||'',internalNotes].filter(Boolean).join('\n\n')||' '});
@@ -167,12 +167,12 @@
   if(customerSignature&&!matching)add('PODPÍSANÁ VERZIA','note',{body:'Zákazník podpísal inú uloženú verziu dokumentu. Jej podpis vytlačte zo sekcie podpísaných dokumentov, nie z aktuálnej rozpracovanej verzie.'});
   return print({title:quote?'CENOVÁ PONUKA':mechanic?'ZÁKAZKOVÝ LIST – TECHNIK':'ZÁKAZKOVÝ LIST',subtitle:mechanic?'Interný pracovný dokument · bez cien':quote?'Rozsah a cena navrhovaných prác':'Dokument pre zákazníka',number:num,sections});
  }
- function printInspection({number,customer,vehicle,plate,vin,mileage,mechanic,findings=[],notes='',dateValue=''}){
+ function printInspection({number,customer,vehicle,plate,vin,mileage,mechanic,findings=[],notes='',dateValue=''},targetWindow=null){
   const sections=[{title:'VOZIDLO A ZÁKAZNÍK',type:'fields',fields:[['Zákazník / spoločnosť',customer],['Vozidlo',vehicle],['EČV',plate],['VIN',vin],['Stav tachometra',mileage],['Dátum obhliadky',dateValue||date()]]},
    {title:'ZISTENÝ STAV VOZIDLA',type:'table',headers:['Zistenie / komponent','Závažnosť','Rozhodnutie','Poznámka'],widths:[40,17,19,24],rows:findings.map(f=>[f.description||f.name,f.severity||'—',f.decision||'—',f.note||'—'])},
    {title:'ZÁVER A ODPORÚČANÝ POSTUP',type:'note',body:notes||'Záznam odráža zistený stav pri obhliadke. Cenová ponuka na opravu sa vystavuje samostatne.'},
    {title:'POTVRDENIE OBHLIADKY',type:'sign',labels:[mechanic?`Obhliadku vykonal: ${mechanic}`:'Technik servisu / podpis','Zákazník / prevzal informáciu']}];
-  return print({title:'PROTOKOL OBHLIADKY VOZIDLA',subtitle:'Technický záznam z obhliadky',number:number||'',sections});
+  return print({title:'PROTOKOL OBHLIADKY VOZIDLA',subtitle:'Technický záznam z obhliadky',number:number||'',sections},targetWindow);
  }
  function printEditable({type,j,d,v,c}){
   const number=d.jobNo||j.id||'';

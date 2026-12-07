@@ -59,14 +59,57 @@ async function openSign(jobId,initial='work_order'){let tabs;try{tabs=await api(
  };
  el.querySelector('#t76Pair').onclick=async()=>{try{const d=await api()('tablet_admin76','POST',{operation:'pair_code'});el.querySelector('#t76Confirm').innerHTML=`<div class="t76-confirm"><h3>Párovací kód</h3><div class="t76-pair-code">${esc(d.code)}</div><p>Na tablete otvor <b>autoservistomi.sk/zakaznik/</b> a zadaj tento kód. Platí ${d.expires_minutes} minút, iba raz.</p><p>Po spárovaní znova otvor Podpis zákazníka, aby sa tablet zobrazil v zozname.</p></div>`}catch(e){alert(e.message)}};
 }
-function enhanceStrip(strip){if(strip.dataset.t76Ready||!strip.dataset.jobId)return;strip.dataset.t76Ready='1';strip.classList.add('t76-enhanced');const jobId=strip.dataset.jobId;
- strip.insertAdjacentHTML('beforeend',`<div class="t76-new"><div class="t76-doc-nav"><button type="button" data-original="sjInspection">Obhliadka</button><button type="button" data-original="sjOpenCp">Cenová ponuka</button><button type="button" id="t76WorkView">Zákazkový list</button><button type="button" id="t76ProtocolView">Prijímací / odovzdávací protokol</button></div><div class="t76-pdf-nav"><button type="button" data-original="sjOrderPdf">PDF · Zákazkový list</button><button type="button" data-original="sjMechanicPdf">PDF · List mechanika</button><button type="button" data-original="sjQuotePdf">PDF · CP</button><button type="button" data-original="sjCombinedPdf">PDF · Protokol</button><button type="button" id="t76InspectionPdf">PDF · Obhliadka</button></div><button type="button" class="t76-sign-green" id="t76SignButton">✍ Podpis zákazníka</button></div>`);
- strip.querySelectorAll('.t76-new [data-original]').forEach(b=>b.onclick=async()=>{if(b.dataset.original!=='sjInspection'&&b.dataset.original!=='sjOpenCp')try{await get(jobId)}catch{}strip.querySelector('#'+b.dataset.original)?.click()});
- strip.querySelector('#t76InspectionPdf').onclick=async()=>{try{const [d,r]=await Promise.all([get(jobId),api()('inspection_findings&job_id='+jobId)]);window.TomiPDF?.printInspection({number:d.job.job_number,customer:d.job.customer,vehicle:d.job.vehicle,plate:d.job.plate,vin:d.job.vin,mileage:d.job.mileage,findings:(r.items||[]).map(x=>({description:x.description,severity:x.severity,decision:x.review_status})),dateValue:new Date().toLocaleDateString('sk-SK')})}catch(e){alert('PDF obhliadky: '+e.message)}};
- strip.querySelector('#t76WorkView').onclick=()=>document.querySelector('.sj-order-card')?.scrollIntoView({behavior:'smooth',block:'start'});
- strip.querySelector('#t76ProtocolView').onclick=()=>openProtocol(jobId);
- strip.querySelector('#t76SignButton').onclick=()=>openSign(jobId,'work_order');
- const header=document.querySelector('.sj-order-card > h2');if(header&&!header.querySelector('.t76-work-sign')){
+function enhanceStrip(strip){
+ if(strip.dataset.t76Ready||!strip.dataset.jobId)return;
+ strip.dataset.t76Ready='1';strip.classList.add('t76-enhanced','t77-toolbar');
+ const jobId=strip.dataset.jobId;
+ strip.insertAdjacentHTML('beforeend',`<div class="t76-new t77-docbar">
+ <nav class="t76-doc-nav t77-doc-nav" aria-label="Dokumenty zákazky">
+  <button type="button" class="t77-tab" data-open-doc="inspection">Obhliadka</button>
+  <button type="button" class="t77-tab" data-open-doc="quote">Cenová ponuka</button>
+  <button type="button" class="t77-tab t77-tab-work is-active" data-open-doc="work_order">Zákazkový list</button>
+  <button type="button" class="t77-tab t77-tab-protocol" data-open-doc="protocol">Prijímací a odovzdávací protokol</button>
+ </nav>
+ <details class="t77-pdf-select"><summary title="Vybrať PDF dokument">▤ PDF <span aria-hidden="true">⌄</span></summary>
+  <div class="t77-pdf-menu" role="group" aria-label="PDF dokumenty">
+   <button type="button" data-pdf="work_order">Zákazkový list</button>
+   <button type="button" data-pdf="mechanic">List mechanika</button>
+   <button type="button" data-pdf="quote">Cenová ponuka</button>
+   <button type="button" data-pdf="inspection">Obhliadka</button>
+   <button type="button" data-pdf="protocol">Prijímací a odovzdávací protokol</button>
+  </div>
+ </details></div>`);
+ const markActive=key=>strip.querySelectorAll('[data-open-doc]').forEach(x=>{x.classList.toggle('is-active',x.dataset.openDoc===key);x.setAttribute('aria-current',x.dataset.openDoc===key?'page':'false')});
+ strip.querySelectorAll('[data-open-doc]').forEach(btn=>btn.onclick=()=>{
+  const what=btn.dataset.openDoc;markActive(what);
+  if(what==='inspection')strip.querySelector('#sjInspection')?.click();
+  else if(what==='quote')strip.querySelector('#sjOpenCp')?.click();
+  else if(what==='protocol')openProtocol(jobId);
+  else {const card=document.querySelector('.sj-order-card');if(card){card.scrollIntoView({behavior:'smooth',block:'start'});card.classList.add('t77-focus');setTimeout(()=>card.classList.remove('t77-focus'),1200)}}
+ });
+ const pdf=strip.querySelector('.t77-pdf-select');
+ const outside=e=>{if(!strip.isConnected){document.removeEventListener('pointerdown',outside);return}if(!pdf.contains(e.target))pdf.open=false};
+ document.addEventListener('pointerdown',outside);
+ pdf.addEventListener('keydown',e=>{if(e.key==='Escape'){pdf.open=false;pdf.querySelector('summary').focus()}});
+ strip.querySelectorAll('[data-pdf]').forEach(btn=>btn.onclick=async()=>{
+  pdf.open=false;const what=btn.dataset.pdf;
+  if(what==='mechanic'){strip.querySelector('#sjMechanicPdf')?.click();return}
+  if(what==='quote'||what==='work_order'){
+   strip.querySelector(what==='quote'?'#sjQuotePdf':'#sjOrderPdf')?.click();return
+  }
+  if(what==='protocol'){strip.querySelector('#sjCombinedPdf')?.click();return}
+  if(what==='inspection'){
+   // Reserve popup synchronously on the actual user's click (browser popup blockers).
+   const reserved=window.open('','_blank');if(!reserved){alert('Povoľte vyskakovacie okná pre PDF.');return}
+   reserved.document.write('<!doctype html><html lang="sk"><meta charset="utf-8"><title>Načítava sa obhliadka</title><body style="font:16px Arial;padding:30px">Pripravujem PDF obhliadky…</body></html>');reserved.document.close();
+   try{const [d,r]=await Promise.all([get(jobId),api()('inspection_findings&job_id='+jobId)]);
+    window.TomiPDF?.printInspection({number:d.job.job_number,customer:d.job.customer,vehicle:d.job.vehicle,plate:d.job.plate,vin:d.job.vin,mileage:d.job.mileage,
+    findings:(r.items||[]).map(x=>({description:x.description,severity:x.severity,decision:x.review_status,note:x.review_note||''})),dateValue:new Date().toLocaleDateString('sk-SK')},reserved);
+   }catch(e){reserved.close();alert('PDF obhliadky: '+e.message)}
+  }
+ });
+ const header=document.querySelector('.sj-order-card > h2');
+ if(header&&!header.querySelector('.t76-work-sign')){
   const b=document.createElement('button');b.type='button';b.className='t76-sign-green t76-work-sign';b.textContent='✍ Podpis zákazníka';b.onclick=()=>openSign(jobId,'work_order');header.append(b);
  }
  get(jobId).catch(()=>{});
